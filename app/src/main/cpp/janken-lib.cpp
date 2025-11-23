@@ -1,16 +1,15 @@
 #include <jni.h>
-#include <cstdlib>
-#include <ctime>
 #include <cmath>
+#include <random>
 
 // Kotlin tarafındaki N değerleri: 2, 5, 10
 const int N_VALUES[] = {2, 5, 10};
 const int NUM_MODELS = 3;
 
 extern "C" JNIEXPORT jintArray JNICALL
-Java_rock_paper_scissors_MainActivity_playRound(
+Java_rock_paper_scissors_ui_GameScreenKt_playRound(
         JNIEnv *env,
-        jobject thiz,
+        jclass thiz,
         jint userMove,      // Kullanıcının hamlesi: 1(Taş), 2(Makas), 3(Kağıt)
         jintArray x_arr,    // Geçmiş (Input state)
         jintArray w_arr,    // Ağırlıklar (Weights)
@@ -22,13 +21,6 @@ Java_rock_paper_scissors_MainActivity_playRound(
     jint *w = env->GetIntArrayElements(w_arr, nullptr);
     jint *v = env->GetIntArrayElements(v_arr, nullptr);
     jint *fw = env->GetIntArrayElements(fw_arr, nullptr);
-
-    // Rastgelelik için seed (Sadece ilk çağrıda çalışır, static değişken sayesinde)
-    static int seeded = 0;
-    if (!seeded) {
-        srand((unsigned) time(nullptr));
-        seeded = 1;
-    }
 
     // Toplam oyun sayısını kontrol et (İlk el mi?)
     int totalGames = fw[0] + fw[1] + fw[2];
@@ -77,7 +69,10 @@ Java_rock_paper_scissors_MainActivity_playRound(
 
     if (isFirstRound) {
         // İLK EL: Makine tamamen rastgele oynar
-        machineMove = (rand() % 3) + 1;
+        static std::random_device rd;
+        static std::mt19937 gen(rd());
+        static std::uniform_int_distribution<> distrib(1, 3);
+        machineMove = distrib(gen);
     } else {
         // DİĞER ELLER: Tahmine karşı oynar
         // prediction: Kullanıcının oynayacağı tahmin edilen el.
@@ -115,7 +110,7 @@ Java_rock_paper_scissors_MainActivity_playRound(
     // Kullanıcının GERÇEK hamlesine göre ağırlıkları güncelle
     // prec: Kullanıcının hamlesinin vektör karşılığı (1->{1,-1,-1}, vb.)
     int prec[3];
-    for (int k = 0; k < 3; k++) prec[k] = -1;
+    for (int &k: prec) k = -1;
     prec[userMove - 1] = 1;
 
     x_offset = 0;
@@ -139,9 +134,10 @@ Java_rock_paper_scissors_MainActivity_playRound(
         // --- TARİHÇE GÜNCELLEME (SHIFT) ---
         // x dizisini sağa kaydır (En eskiyi at)
         // x[0]...x[3N-1] arasını kaydırıyoruz. x[3N] (threshold) sabit -1 kalmalı.
-        for (int i = 0; i < 3 * N - 3; i++) {
-            x[x_offset + (3 * N - 1 - i)] = x[x_offset + (3 * N - 4 - i)];
-        }
+        //for (int i = 0; i < 3 * N - 3; i++) {
+        //x[x_offset + (3 * N - 1 - i)] = x[x_offset + (3 * N - 4 - i)];
+        //}
+        memmove(&x[x_offset + 3], &x[x_offset], (3 * N - 3) * sizeof(jint));
 
         // En yeni hamleyi (prec) başa ekle
         for (int i = 0; i < 3; i++) {
